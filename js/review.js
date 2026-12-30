@@ -89,24 +89,42 @@ function grade(prev, node) {
         && captureGain(prev.fen, uciMove(node.uci)).gain < 2) return { cls: 'critical', loss };
     return { cls: 'best', loss };
   }
-  let cls = loss <= 2 ? 'excellent' : loss <= 5 ? 'okay' : loss <= 10 ? 'inaccuracy' : loss <= 20 ? 'mistake' : 'blunder';
+  let level = loss <= 2 ? 0 : loss <= 5 ? 1 : loss <= 10 ? 2 : loss <= 20 ? 3 : 4;
+  const atLeast = n => { level = Math.max(level, n); };
   const hadMate = b1.m != null && b1.m * s > 0, hasMate = a.m != null && a.m * s > 0;
   const wasMated = b1.m != null && b1.m * s < 0, isMated = a.m != null && a.m * s < 0;
-  const missed = hadMate && !hasMate && Math.abs(b1.m) <= 3, allowed = isMated && !wasMated && Math.abs(a.m) <= 3;
-  if ((missed || allowed) && !BAD.has(cls)) cls = 'inaccuracy';
-  return { cls, loss };
+  if (hadMate && hasMate) { if (Math.abs(a.m) >= Math.abs(b1.m) + 2) atLeast(1); }
+  else if (wasMated && isMated) { const d = Math.abs(b1.m) - Math.abs(a.m); if (d >= 2) atLeast(d >= 3 ? 2 : 1); }
+  else if (hadMate) atLeast(Math.abs(b1.m) <= 3 ? 2 : 1);
+  else if (isMated) atLeast(2);
+  else if (b1.m == null && a.m == null) {
+    // Baho ±10 atrofida win% deyarli o'zgarmaydi, shuning uchun hal bo'lgan pozitsiyada yo'qotilgan
+    // material ham hisobga olinadi. Yutib turgan tomon uchun bu ko'pi bilan inaccuracy.
+    // Katta baholarda engine shovqini ham katta, chegara bahoga mos kengayadi.
+    const drop = (b1.c - a.c) * s / Math.max(1, Math.abs(b1.c) / 1000);
+    if (drop > 150) atLeast(1);
+    if (drop > 350) atLeast(2);
+    if (drop > 700 && wa < 95) atLeast(3);
+  }
+  return { cls: ['excellent', 'okay', 'inaccuracy', 'mistake', 'blunder'][level], loss };
 }
 
 const TITLE = {
   brilliant: 'brilliant, qurbon ish berdi', critical: 'yagona toʻgʻri yurish', best: 'eng yaxshi yurish',
-  excellent: 'zoʻr yurish', okay: 'yomon emas', inaccuracy: 'noaniq yurish', mistake: 'xato', blunder: 'qoʻpol xato',
+  excellent: 'yaxshi yurish', okay: 'yomon emas', inaccuracy: 'noaniq yurish', mistake: 'xato', blunder: 'qoʻpol xato',
   theory: 'debyut nazariyasi', forced: 'majburiy yurish',
 };
 export function explain(prev, node) {
   const title = `${node.san}: ${TITLE[node.cls]}`;
-  if (!BAD.has(node.cls)) return { title, why: '' };
-  const s = prev.fen.split(' ')[1] === 'w' ? 1 : -1, b = prev.ev[0], a = node.ev[0];
+  const side = prev.fen.split(' ')[1], s = side === 'w' ? 1 : -1, b = prev.ev[0], a = node.ev[0];
+  const changed = `Baho ${evalText(b)} dan ${evalText(a)} ga oʻzgardi.`;
   let why = '';
+  if (!BAD.has(node.cls)) {
+    if (node.cls === 'theory' || node.cls === 'forced' || a.m === 0) return { title, why };
+    if (['excellent', 'okay'].includes(node.cls) && evalText(a) !== evalText(b)) why = changed;
+    if (winFor(a.c, side) < 8) why += (why ? ' ' : '') + `Holat baribir ogʻir${why ? '' : ': ' + evalText(a)}.`;
+    return { title, why: why.trim() };
+  }
   if (a.m != null && a.m * s < 0 && !(b.m != null && b.m * s < 0)) why = `Raqibga ${Math.abs(a.m)} yurishda mot qilish imkoni ochildi.`;
   else if (b.m != null && b.m * s > 0 && !(a.m != null && a.m * s > 0)) why = `${Math.abs(b.m)} yurishda mot bor edi.`;
   else {
@@ -114,7 +132,7 @@ export function explain(prev, node) {
     const m = b.pv[0] && captureGain(prev.fen, uciMove(b.pv[0]));
     if (r && r.piece && r.piece !== 'p' && r.gain >= 2) why = `${r.sq} dagi ${NAME[r.piece]} zarba ostida, raqib ${r.san} bilan yutib oladi.`;
     else if (m && m.piece && m.piece !== 'p' && m.gain >= 2) why = `${m.san} bilan ${NAME[m.piece]} yutish mumkin edi.`;
-    else why = `Baho ${evalText(b)} dan ${evalText(a)} ga oʻzgardi.`;
+    else why = changed;
   }
   return { title, why };
 }
