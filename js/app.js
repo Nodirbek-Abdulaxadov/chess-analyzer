@@ -1,6 +1,6 @@
 import { Chess } from '../lib/chess.js';
 import { Engine, loadEngine, poolSize } from './engine.js';
-import { CLASSES, BAD, win, evalText, classify, explain, accuracy, bookKey, uciMove, sanLine } from './review.js';
+import { CLASSES, BAD, win, evalText, classify, explain, accuracy, elo, timeControl, bookKey, uciMove, sanLine } from './review.js';
 import { chesscom, lichess, fromText } from './games.js';
 
 const $ = id => document.getElementById(id);
@@ -39,7 +39,7 @@ function parse(pgn) {
   const b = new Chess(start), main = [makeNode(b, null, null)];
   for (const m of hist) { const x = b.move(m.san), n = makeNode(b, x, main.at(-1)); n.clk = clk[n.fen]; main.push(n); }
   if (main.length < 2) throw new Error('PGN ichida yurish topilmadi.');
-  return { main, start, info: { white: h.White && h.White !== '?' ? h.White : 'Oq', black: h.Black && h.Black !== '?' ? h.Black : 'Qora', we: h.WhiteElo, be: h.BlackElo, result: h.Result || '*' } };
+  return { main, start, info: { white: h.White && h.White !== '?' ? h.White : 'Oq', black: h.Black && h.Black !== '?' ? h.Black : 'Qora', we: h.WhiteElo, be: h.BlackElo, tc: timeControl(h.TimeControl), result: h.Result || '*' } };
 }
 function load(pgn, saved) {
   let g;
@@ -339,7 +339,9 @@ function drawReport() {
   S.main.forEach((n, k) => { if (n.cls) { const s = sideOf(S.main[k - 1]); cnt[s][n.cls] = (cnt[s][n.cls] || 0) + 1; } });
   const a = S.main.every(n => n.ev) ? accuracy(S.main) : null, f = v => v == null ? '…' : v.toFixed(1) + '%';
   const cell = (s, c, name) => `<button type="button" data-s="${s}" data-c="${c}" ${cnt[s][c] ? '' : 'disabled'} aria-label="${esc(s === 'w' ? S.info.white : S.info.black)}, ${name}: ${cnt[s][c] || 0}">${cnt[s][c] || 0}</button>`;
-  const h = `<div class="acc"><div><span>${esc(S.info.white)}</span><b>${f(a?.w)}</b>accuracy</div><div><span>${esc(S.info.black)}</span><b>${f(a?.b)}</b>accuracy</div></div>` +
+  const e = s => { const r = a && elo(S.main, s, a[s], S.info.tc); return !a ? '' : r ? `<em>≈${r.elo} Elo</em>${r.from}–${r.to}` : '<em>Elo</em>yurish kam'; };
+  const h = `<div class="acc"><div><span>${esc(S.info.white)}</span><b>${f(a?.w)}</b>accuracy${e('w')}</div><div><span>${esc(S.info.black)}</span><b>${f(a?.b)}</b>accuracy${e('b')}</div></div>` +
+    (a ? '<p class="hint">Elo faqat shu partiyadagi yurishlardan taxmin qilingan, Lichess shkalasida.</p>' : '') +
     CLASSES.map(([c, name]) => `<div class="cl"><span>${name}</span>${cell('w', c, name)}${badge(c)}${cell('b', c, name)}</div>`).join('');
   if ($('report').dataset.h !== h) { $('report').dataset.h = h; $('report').innerHTML = h; }
 }

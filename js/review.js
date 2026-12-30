@@ -161,6 +161,32 @@ export function accuracy(nodes) {
   return { w: mix(acc.w), b: mix(acc.b) };
 }
 
+// Shu partiyadagi oʻyindan taxminiy Elo (Lichess shkalasi). Koeffitsiyentlar Lichess bazasidagi 100 ming
+// tahlil qilingan partiyadan, Elo boʻyicha tekis vazn bilan olingan. Kitob va majburiy yurishlar kirmaydi.
+// tc: soniyada vaqt nazorati (asosiy vaqt + 40 * qoʻshimcha), nomaʼlum boʻlsa rapid deb olinadi.
+const ELO = [291.6, -31.5, -44, 4.9, 500.2, 238.7, -147.3, 579.1, -17.5, 42.3];
+export function elo(nodes, side, acc, tc = 600) {
+  const mv = [], cap = c => Math.max(-1000, Math.min(1000, c));
+  for (let i = 1; i < nodes.length; i++) {
+    const p = nodes[i - 1], n = nodes[i], s = side === 'w' ? 1 : -1;
+    if (p.fen.split(' ')[1] !== side || n.book || n.cls === 'forced') continue;
+    const best = p.ev[0].pv[0] === n.uci, wp = winFor(p.ev[0].c, side);
+    mv.push({ wp, win: best ? 0 : Math.max(0, wp - winFor(n.ev[0].c, side)), cp: best ? 0 : Math.max(0, (cap(p.ev[0].c) - cap(n.ev[0].c)) * s) });
+  }
+  if (mv.length < 10) return null;
+  const avg = (l, f) => l.reduce((x, m) => x + f(m), 0) / l.length, within = d => mv.filter(m => m.wp > d && m.wp < 100 - d);
+  const all = avg(mv, m => Math.min(m.cp, 400)), t = Math.log(Math.max(60, Math.min(1800, tc)) / 600);
+  const x = [1, Math.log(1 + all), Math.sqrt(all), acc, within(20).length / mv.length,
+    Math.log(mv.length), Math.sqrt(avg(mv.slice(0, 8), m => m.win)), within(5).length / mv.length, t, t * t];
+  const e = x.reduce((sum, v, i) => sum + v * ELO[i], 0), r50 = v => Math.round(v / 50) * 50;
+  // Haqiqiy reyting partiyalarning taxminan uchdan ikkisida shu oraliqqa tushadi
+  const d = tc < 180 ? 400 : tc < 480 ? 350 : tc < 1500 ? 300 : 250;
+  return { elo: r50(e), from: r50(e - d), to: r50(e + d) };
+}
+export function timeControl(tag) {
+  const m = /^(\d+)(?:\+(\d+))?$/.exec(tag || '');
+  return m ? +m[1] + 40 * +(m[2] || 0) : /^\d+\/\d+$/.test(tag || '') ? 1800 : undefined;
+}
 // Debyut kitobi kaliti: figuralar joylashuvi + navbat, qisqa hash
 export function bookKey(fen) {
   const s = fen.split(' ').slice(0, 2).join(' ');

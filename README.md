@@ -3,7 +3,7 @@
 Shaxmat partiyasini brauzerning oʻzida tahlil qiladigan sayt. Server yoʻq, build yoʻq, reklama yoʻq.
 
 - Partiya manbasi: chess.com yoki lichess username, lichess linki, PGN matni yoki fayli
-- Har yurishga baho (Brilliant dan Blunder gacha), accuracy, baho grafigi, debyut nomi
+- Har yurishga baho (Brilliant dan Blunder gacha), accuracy, taxminiy Elo, baho grafigi, debyut nomi
 - Xato nima uchun xatoligi va oʻrniga nima oʻynash kerakligi
 - Taxtada oʻz variantingizni sinash, jonli engine bahosi bilan
 - PGN linkning ichida: ulashish uchun ham server kerak emas
